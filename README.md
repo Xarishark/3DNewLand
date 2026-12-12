@@ -116,7 +116,8 @@ On the 3DS the stocked item and the camera arrows are on the touch screen: here 
 touches 3DNewLand makes for you while a course is on. On a world map, Back shows its touch screen
 (the worlds' tabs and their courses) over the game, and Back or B puts it away; there LB and RB
 choose the world, the stick or the D-pad moves a ring along the courses, and A takes Mario to
-the one it rings. On the file select,
+the one it rings. Once Luigi is rescued, Down moves the ring to the round "L" button at the lower
+right, and A changes to Luigi (and back to Mario with "M"). On the file select,
 Left moves to a file's notebook and A opens it (Copy and Erase); there Left and Right choose and A
 picks.
 
