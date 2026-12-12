@@ -683,6 +683,15 @@ void Overlay::MouseWheel(float delta) {
     Push({Event::Type::Wheel, 0, false, 0.f, delta});
 }
 
+bool Overlay::OnPage(float x, float y) const {
+    return x >= page_rect[0].load(std::memory_order_relaxed) && y >= page_rect[1].load(std::memory_order_relaxed) &&
+           x < page_rect[2].load(std::memory_order_relaxed) && y < page_rect[3].load(std::memory_order_relaxed);
+}
+
+void Overlay::TouchScroll(float dy) {
+    Push({Event::Type::Scroll, 0, false, 0.f, dy});
+}
+
 void Overlay::Text(const char* utf8) {
     std::scoped_lock lock{mutex};
     while (utf8 && *utf8) {
@@ -880,6 +889,9 @@ void Overlay::BuildFrame(std::uint32_t width, std::uint32_t height, void (*new_f
                 break;
             case Event::Type::Wheel:
                 io.AddMouseWheelEvent(0.f, event.y);
+                break;
+            case Event::Type::Scroll:   // as many of the wheel's notches as move the page with the finger
+                io.AddMouseWheelEvent(0.f, event.y / scroll_step);
                 break;
             case Event::Type::Text:
                 io.AddInputCharacter(static_cast<unsigned int>(event.code));
@@ -1611,6 +1623,13 @@ void Overlay::DrawMenu(float scale, bool appearing) {
         if (index != tab) return false;
         ImGui::BeginChild("##page", {0.f, -footer}, ImGuiChildFlags_NavFlattened);
         if (fresh && !appearing) ImGui::SetScrollY(0.f);   // (one scrolling region for every page: from its top)
+        {   // (a finger's: OnPage, TouchScroll; the step is ImGui's own, UpdateMouseWheel)
+            const ImRect& r = ImGui::GetCurrentWindow()->InnerRect;
+            const float at[4] = {r.Min.x, r.Min.y, r.Max.x, r.Max.y};
+            for (int k = 0; k < 4; k++) page_rect[k].store(at[k], std::memory_order_relaxed);
+            touch_slop.store(ImGui::GetFontSize() * .45f, std::memory_order_relaxed);
+            scroll_step = std::max(1.f, std::trunc(std::min(5.f * ImGui::GetFontSize(), r.GetHeight() * .67f)));
+        }
         return true;
     };
     const auto end_tab_item = [] { ImGui::EndChild(); };
@@ -2350,11 +2369,29 @@ void Overlay::DrawLauncher(const LauncherSnapshot& l, float label_width,
     }
     if (l.can_browse) {
         ImGui::SameLine();
+        ImGui::BeginDisabled(l.pick != 0);
         if (ImGui::Button("Browse...")) {
             Act(OverlayAction::Kind::LauncherBrowse);
         }
+        ImGui::EndDisabled();
     }
-    if (!l.game_note.empty()) {
+    // the Android app's copies of what its picker chose: how far, then what came of it
+    const auto picked = [&](int which) {
+        if (l.pick == which) {
+            ImGui::ProgressBar(l.pick_progress >= 0.f ? l.pick_progress : 0.f, {-FLT_MIN, 0.f});
+        } else if (!l.pick_note[which - 1].empty()) {
+            ImGui::PushTextWrapPos(0.f);
+            ImGui::TextColored(l.pick_bad[which - 1] ? bad : good, "%s", l.pick_note[which - 1].c_str());
+            ImGui::PopTextWrapPos();
+        }
+    };
+    if (l.pick == 1 || !l.pick_note[0].empty()) {
+        ImGui::SetCursorPosX(label_width);
+        ImGui::BeginGroup();
+        picked(1);
+        ImGui::EndGroup();
+    }
+    if (!l.game_note.empty() && !(l.game.empty() && (l.pick == 1 || l.pick_bad[0]))) {   // (the pick's own words then)
         ImGui::SetCursorPosX(label_width);
         ImGui::PushTextWrapPos(0.f);
         ImGui::TextColored(bad, "%s", l.game_note.c_str());
@@ -2384,10 +2421,16 @@ void Overlay::DrawLauncher(const LauncherSnapshot& l, float label_width,
         if (l.code != Code::Ready) {
             ImGui::PushTextWrapPos(0.f);
             Note("Build it on a PC: in 3DNewLand for Windows or Linux, choose the same game file and click Build for "
-                 "Android on its Game tab. Then copy the recomp-android folder it makes (in its user/nl folder) into "
-                 "this app's user/nl folder, shown below.");
+                 "Android on its Game tab. Copy the recomp-android folder it makes (in its user/nl folder) to this "
+                 "phone, into Download for example. Here, open it and tap Use this folder.");
             ImGui::PopTextWrapPos();
+            ImGui::BeginDisabled(l.pick != 0);
+            if (ImGui::Button("Choose recomp-android...", {width, 0.f})) {
+                Act(OverlayAction::Kind::LauncherBrowseCode);
+            }
+            ImGui::EndDisabled();
         }
+        picked(2);
         // while the setup isn't done: the video that shows it, the PC's part and the phone's
         if (l.code != Code::Ready || l.game.empty() || !l.game_note.empty()) {
             if (ImGui::Button("How to install (video)", {width, 0.f})) {

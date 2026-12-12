@@ -202,12 +202,14 @@ void HookLog(CPU* c) {
 // The game reads its field of view back (0x2684B0: the set-up's +0x9C, in degrees; nine places), and two of them copy it
 // into a camera's settings: a camera switch starts its blend from it (0x158CB4), and another camera starts from it
 // (0x324334). They got the widened one, which the set-up then widened again: 45 degrees became 78 and eased back over a
-// second each time Mario crossed into another camera's area or ground-pounded (2026-12-06, the user's clip). Just after
-// those two reads (the dispatcher looks up returns too), the widened value becomes the game's own. The rest keep the
-// widened one: the game culls with it (given the game's own, it hid the Goombas and blocks at the view's sides again),
+// second each time Mario crossed into another camera's area or ground-pounded (2026-12-06, the user's clip). A third
+// (0x2CDD80) measures how large something shows on the screen: Toad, seen through the binoculars, throws his star medal or
+// hides once he shows large enough, which he never did with Camera zoom at 0.70 (#24) or in a 21:9 view, zoomed in all
+// the way. Just after those three reads (the dispatcher looks up returns too), the widened value becomes the game's own.
+// The rest keep the widened one: the game culls with it (given the game's own, it hid the Goombas and blocks at the view's sides again),
 // and the effects' camera is made from it (0x27B22C), as the world's.
 constexpr u32 PerspectiveSet = 0x265BC0, CameraUpdateReturn = 0x27463C, FovRead = 0x2684B0;
-constexpr std::array<u32, 2> FovCopies{{0x158CB8, 0x324338}};   // (the return addresses of those reads)
+constexpr std::array<u32, 3> FovCopies{{0x158CB8, 0x324338, 0x2CDD84}};   // (the return addresses of those reads)
 constexpr float Deg = 180.f / 3.14159265f;
 struct FovPair { std::atomic<float> wide{0.f}, own{0.f}; };   // in degrees, as the read returns them
 FovPair fov_pairs[4];   // (the latest widenings: a camera switch blends between two cameras)
@@ -323,7 +325,7 @@ extern "C" void nl_camera_frame(double now) {
                 if ((rd32(PerspectiveSet) & 0xFFFF0000u) == 0xE92D0000u && call == bl && !(off && *off == '0') &&
                     rt_add_call_hook(PerspectiveSet, PerspectiveHook)) {
                     std::fprintf(stderr, "nl: the world's camera set up for the whole view (0x%06X)\n", PerspectiveSet);
-                    // the reads that copy it into a camera: a bl to the read just before each return address
+                    // the reads that copy it into a camera or measure by it: a bl to the read just before each return address
                     // (PWR_NL_OWN_FOV=0: left widened, a test)
                     const char* own = std::getenv("PWR_NL_OWN_FOV");
                     int copies = 0;

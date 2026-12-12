@@ -39,12 +39,13 @@ phone or handheld with Vulkan 1.1 or newer; a controller, or the touch controls 
 game, on by default) cannot build the native code itself:
 the PC version builds it for the app.
 1. On the PC, with your game file chosen: GAME tab, "Build for Android" (a few minutes).
-2. Install the APK and start it once, so it makes its folder.
-3. Connect the device to the PC over USB and open its storage. In
-   Android/data/io.github.gminustwo.newland/files/user, put your game file, and copy the
-   PC's user/nl/recomp-android folder into the user/nl folder there.
-4. Start the app: the launcher finds both. Play.
-A video shows every step: https://youtu.be/MQ2ipegMHRg
+2. Copy your game file and the PC's user/nl/recomp-android folder to the device, into its
+   Download folder for example.
+3. Install the APK and start it. On its GAME tab, "Browse..." takes the game file and
+   "Choose recomp-android..." the folder (open it, then "Use this folder"). Play.
+They can also be put in place by hand over USB, as a video shows
+(https://youtu.be/MQ2ipegMHRg): the game file in
+Android/data/io.github.gminustwo.newland/files/user, the folder in user/nl there.
 
 Updates
 -------

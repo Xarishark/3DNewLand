@@ -299,6 +299,12 @@ struct LauncherSnapshot {
     float progress = -1.f;   ///< The build's progress, 0..1, or -1 when unknown
     bool can_play = false;
     bool can_browse = false; ///< A file dialog is there
+    /// 3dnewland's Android app: the file chosen with the system's picker being copied in (1 the game file, 2 the native
+    /// code's folder, 0 none), and what came of the last one
+    int pick = 0;
+    float pick_progress = -1.f;  ///< 0..1, or -1 when unknown
+    std::string pick_note[2];    ///< Of the game file, of the native code
+    bool pick_bad[2] = {};       ///< The note is a failure
     std::string folder;      ///< The user folder (saves, settings, mods)
     /// A newer release (launcher.cpp looks when it starts): offered, being put in place, or failed
     enum class Update { None, Available, Working, Failed };
@@ -410,6 +416,7 @@ struct OverlayAction {
         LauncherCancel,   ///< Stop the build
         LauncherBrowse,   ///< Choose the game file with a file dialog
         LauncherGame,     ///< The game file typed in: `text`
+        LauncherBrowseCode, ///< 3dnewland (Android): choose the recomp-android folder a PC made
         LauncherFolder,   ///< Open the user folder
         LauncherUpdate,   ///< Download the newer release and put it in place
         LauncherUpdatePage, ///< Open the newer release's page (what's new; its download)
@@ -485,6 +492,11 @@ public:
     void MousePosition(float x, float y);
     void MouseButton(int button, bool down);
     void MouseWheel(float delta);
+    /// A finger on the menu's page (its rows, not its scroll bar): whether it is there, how far it may move and still tap,
+    /// and its move up or down while it scrolls (framebuffer pixels)
+    bool OnPage(float x, float y) const;
+    float TouchSlop() const { return touch_slop.load(std::memory_order_relaxed); }
+    void TouchScroll(float dy);
     /// Typed text (UTF-8), for the text fields (the launcher's game file, its REPORT tab).
     void Text(const char* utf8);
     std::vector<OverlayAction> TakeActions();
@@ -503,12 +515,15 @@ public:
 
 private:
     struct Event {
-        enum class Type { Key, Analog, Position, Button, Wheel, Text } type;   ///< Text: `code` a character
+        enum class Type { Key, Analog, Position, Button, Wheel, Scroll, Text } type;   ///< Text: `code` a character; Scroll: y in pixels
         int code;
         bool down;
         float x, y;
     };
 
+    std::atomic<float> page_rect[4]{};       ///< The page's rows as last drawn (x0, y0, x1, y1), for OnPage
+    std::atomic<float> touch_slop{12.f};
+    float scroll_step = 100.f;               ///< Pixels of a wheel's notch there (ImGui's), for TouchScroll
     void Push(const Event& event);
     void Act(OverlayAction::Kind kind, int value = 0, std::string text = {});
     /// The launcher's part of the Game tab: Play, the game file, the native code. after_play draws the rows that go

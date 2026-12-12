@@ -671,6 +671,34 @@ extern "C" int nl_overlay_event(const SDL_Event* e, float sx, float sy) {
                      e->type == SDL_MOUSEMOTION ? e->motion.x : e->button.x,
                      e->type == SDL_MOUSEMOTION ? e->motion.y : e->button.y, visible);
     }
+    // A finger (SDL's mouse made of it) on a page of the menu: moved up or down it scrolls the page, as anywhere on a phone
+    // (before 0.1.6 only the thin scroll bar did); lifted where it landed it taps; moved sideways it drags (a slider).
+    // Nothing is pressed until it is known which, so a swipe that starts on a slider leaves it as it is.
+    static struct { enum { None, Waiting, Press, Scroll } is = None; float x = 0.f, y = 0.f, at = 0.f; } finger;
+    if (!visible) finger.is = finger.None;
+    else if (e->type == SDL_MOUSEBUTTONDOWN && e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
+        const float x = static_cast<float>(e->button.x) * sx, y = static_cast<float>(e->button.y) * sy;
+        O().MousePosition(x, y);
+        if (O().OnPage(x, y)) { finger.is = finger.Waiting; finger.x = x; finger.y = finger.at = y; return 1; }
+        finger.is = finger.Press;
+        O().MouseButton(0, true);
+        return 1;
+    } else if (e->type == SDL_MOUSEMOTION && e->motion.which == SDL_TOUCH_MOUSEID && finger.is != finger.None) {
+        const float x = static_cast<float>(e->motion.x) * sx, y = static_cast<float>(e->motion.y) * sy;
+        if (finger.is == finger.Waiting) {
+            const float dx = std::fabs(x - finger.x), dy = std::fabs(y - finger.y), slop = O().TouchSlop();
+            if (dy > slop && dy >= dx) { finger.is = finger.Scroll; finger.at = y; }
+            else if (dx > slop) { finger.is = finger.Press; O().MouseButton(0, true); }
+        }
+        if (finger.is == finger.Scroll) { O().TouchScroll(y - finger.at); finger.at = y; }
+        else if (finger.is == finger.Press) O().MousePosition(x, y);
+        return 1;
+    } else if (e->type == SDL_MOUSEBUTTONUP && e->button.which == SDL_TOUCH_MOUSEID && finger.is != finger.None) {
+        if (finger.is == finger.Waiting) O().MouseButton(0, true);
+        if (finger.is != finger.Scroll) O().MouseButton(0, false);
+        finger.is = finger.None;
+        return 1;
+    }
     switch (e->type) {
     case SDL_MOUSEMOTION:
         O().MousePosition(static_cast<float>(e->motion.x) * sx, static_cast<float>(e->motion.y) * sy);
@@ -832,6 +860,7 @@ extern "C" void nl_overlay_frame(void) {
         case Kind::LauncherBuildAndroid:
         case Kind::LauncherCancel:
         case Kind::LauncherBrowse:
+        case Kind::LauncherBrowseCode:
         case Kind::LauncherGame:
         case Kind::LauncherFolder:
         case Kind::LauncherUpdate:

@@ -75,12 +75,15 @@ pad drawn over the game (CONTROLS tab, on by default; they step aside while a co
 used). Android's Back button opens the settings. It can't build the native code itself, so the PC version builds it:
 
 1. On the PC, with your game file chosen: GAME tab, **Build for Android** (a few minutes).
-2. Install the APK (allow your browser to install apps when Android asks) and start it once,
-   so it makes its folder.
-3. Connect the device to the PC over USB and open its storage. In
-   `Android/data/io.github.gminustwo.newland/files/user`, put your game file, and copy the
-   PC's `user/nl/recomp-android` folder into the `user/nl` folder there.
-4. Start the app: the launcher finds both. Play.
+2. Copy your game file and the PC's `user/nl/recomp-android` folder to the device, into its
+   Download folder for example (over USB, or any way you like).
+3. Install the APK (allow your browser to install apps when Android asks) and start it.
+4. On its GAME tab, **Browse...** takes the game file and **Choose recomp-android...** the folder
+   (open it, then **Use this folder**). The app copies both into its own folder. Play.
+
+Both can also be put in place by hand over USB, after the app's first start: the game file in
+`Android/data/io.github.gminustwo.newland/files/user`, and the `recomp-android` folder in the
+`user/nl` folder there. The app then finds them by itself.
 
 The app has no in-app update: install a newer APK over it, and your saves and settings stay.
 If its launcher then says the native code was built for another version, build it again on
@@ -116,7 +119,8 @@ On the 3DS the stocked item and the camera arrows are on the touch screen: here 
 touches 3DNewLand makes for you while a course is on. On a world map, Back shows its touch screen
 (the worlds' tabs and their courses) over the game, and Back or B puts it away; there LB and RB
 choose the world, the stick or the D-pad moves a ring along the courses, and A takes Mario to
-the one it rings. On the file select,
+the one it rings. Once Luigi is rescued, Down moves the ring to the round "L" button at the lower
+right, and A changes to Luigi (and back to Mario with "M"). On the file select,
 Left moves to a file's notebook and A opens it (Copy and Erase); there Left and Right choose and A
 picks.
 

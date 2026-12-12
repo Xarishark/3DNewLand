@@ -606,10 +606,12 @@ extern "C" void nl_overlay_frame_end(void) {
 // there, which walks Mario to it (the course's icon above it does nothing). The game gets none of these while it shows
 // (Mario does not walk behind it). Their places come from the touch screen's draws as last drawn: the courses' icons
 // (the one line of icons below the tabs, 25 to 50 pixels tall), the track (92fff6da), the marker over Mario's course
-// (b912b655), the selected world's tab (d29bd3ff), 40 pixels apart from its first's middle at 20.
+// (b912b655), the selected world's tab (d29bd3ff), 40 pixels apart from its first's middle at 20. Once Luigi is rescued
+// (World S1's castle) a round button at the lower right changes to him and back (its "L" or "M" on 0c300b4f; #23: it
+// could only be touched, so only in 3DS mode): Down moves the ring to it, Up or Left back to the courses, A touches it.
 namespace {
-constexpr uint32_t kTrack = 0x92fff6da, kMarioMark = 0xb912b655, kTabOn = 0xd29bd3ff;
-struct MapPanelGeo { std::vector<float> columns; float track_y = 0.f, tab_y = 0.f, mario_x = -1.f; int tab = -1; };
+constexpr uint32_t kTrack = 0x92fff6da, kMarioMark = 0xb912b655, kTabOn = 0xd29bd3ff, kLuigiButton = 0x0c300b4f;
+struct MapPanelGeo { std::vector<float> columns; float track_y = 0.f, tab_y = 0.f, mario_x = -1.f, luigi_x = 0.f, luigi_y = 0.f; int tab = -1; };
 MapPanelGeo ReadMapPanel() {
     MapPanelGeo g;
     std::lock_guard<std::mutex> lock(seen_lock);
@@ -618,6 +620,7 @@ MapPanelGeo ReadMapPanel() {
         const float w = d.x1 - d.x0, h = d.y1 - d.y0;
         if (d.key == kTrack) g.track_y = (d.y0 + d.y1) * .5f;
         if (d.key == kMarioMark) g.mario_x = (d.x0 + d.x1) * .5f;
+        if (d.key == kLuigiButton) { g.luigi_x = (d.x0 + d.x1) * .5f; g.luigi_y = (d.y0 + d.y1) * .5f; }
         if (d.key == kTabOn) { g.tab = static_cast<int>(std::lround(((d.x0 + d.x1) * .5f - 20.f) / 40.f)); g.tab_y = (d.y0 + d.y1) * .5f; }
         if (d.y0 > 46.f && h > 25.f && h < 50.f && w > 10.f && w < 45.f) rows.push_back({static_cast<int>(std::lround(d.y0)), static_cast<int>(std::lround(d.y1))});
     }
@@ -639,19 +642,27 @@ MapPanelGeo ReadMapPanel() {
     return g;
 }
 std::atomic<int> map_pick{-1};   // the ring's course (an index into the columns), -1 none
-std::atomic<float> map_ring_x{0.f}, map_ring_y{0.f};
+std::atomic<float> map_ring_x{0.f}, map_ring_y{0.f}, map_ring_r{17.f};
 int MapPanelNav(uint32_t* buttons, int* take, int* x, int* y) {
     constexpr uint32_t kA = 1u << 0, kRight = 1u << 4 | 1u << 28, kLeft = 1u << 5 | 1u << 29, kR = 1u << 8, kL = 1u << 9,
-                       kDirs = 0xF0u | 0xF0000000u;
+                       kUp = 1u << 6 | 1u << 30, kDown = 1u << 7 | 1u << 31, kDirs = 0xF0u | 0xF0000000u;
     static uint32_t was = ~0u, used;
     static double touch_until;
     static float touch_x, touch_y;
     static int pick = -1;
+    static bool luigi;   // (the ring on Luigi's button)
     const double now = Seconds();
     const uint32_t b = *buttons, pressed = b & ~was;
     was = b;
     used &= b;
-    if (!MapPanelShown() || nl_overlay_visible()) { pick = -1; map_pick = -1; return 0; }
+    static bool open;
+    if (!MapPanelShown() || nl_overlay_visible()) { pick = -1; map_pick = -1; luigi = false; open = false; return 0; }
+    if (!open) {   // (the draws last seen may be the file select's, or this screen's from before: the ring began at the
+                   // first place instead of Mario's course)
+        open = true;
+        std::lock_guard<std::mutex> g(seen_lock);
+        seen_last.clear();
+    }
     *take = 1 | 2;   // (the D-pad and the stick: the ring's)
     const MapPanelGeo g = ReadMapPanel();
     const int n = static_cast<int>(g.columns.size());
@@ -661,7 +672,15 @@ int MapPanelNav(uint32_t* buttons, int* take, int* x, int* y) {
             for (int i = 1; i < n; i++) if (std::fabs(g.columns[i] - g.mario_x) < std::fabs(g.columns[pick] - g.mario_x)) pick = i;
     }
     uint32_t take_now = pressed & (kA | kL | kR | kDirs);
-    if (n) {
+    const bool was_luigi = luigi;
+    if (g.luigi_y <= 0.f || (pressed & (kUp | kLeft | kL | kR))) luigi = false;
+    else if (pressed & kDown) luigi = true;
+    if (luigi) {
+        if (pressed & kA) {
+            touch_x = g.luigi_x; touch_y = g.luigi_y; touch_until = now + 0.12;
+            std::fprintf(stderr, "[input] the world map's Luigi and Mario button touched at %.0f, %.0f (A)\n", touch_x, touch_y);
+        }
+    } else if (n && !was_luigi) {
         if (pressed & kLeft) pick = std::max(0, pick - 1);
         if (pressed & kRight) pick = std::min(n - 1, pick + 1);
         if ((pressed & kA) && g.track_y > 0.f) {
@@ -680,7 +699,7 @@ int MapPanelNav(uint32_t* buttons, int* take, int* x, int* y) {
     used |= take_now;
     *buttons &= ~(used | (b & (kA | kL | kR)));
     map_pick = n ? pick : -1;
-    if (n) { map_ring_x = g.columns[pick]; map_ring_y = g.track_y; }
+    if (n) { map_ring_x = luigi ? g.luigi_x : g.columns[pick]; map_ring_y = luigi ? g.luigi_y : g.track_y; map_ring_r = luigi ? 22.f : 17.f; }
     if (now < touch_until) { *x = static_cast<int>(touch_x); *y = static_cast<int>(touch_y); return 1; }
     return 0;
 }
@@ -694,7 +713,7 @@ extern "C" int nl_overlay_focus_ring(float ring[3]) {
     if (map_pick.load(std::memory_order_relaxed) < 0 || !MapPanelShown()) return 0;
     ring[0] = map_ring_x.load(std::memory_order_relaxed);
     ring[1] = map_ring_y.load(std::memory_order_relaxed);
-    ring[2] = 17.f;
+    ring[2] = map_ring_r.load(std::memory_order_relaxed);
     return ring[1] > 0.f;
 }
 // pica.c: the box to draw the selection round (touch-screen pixels: x0, x1, y0, y1), if any
@@ -861,6 +880,11 @@ void QueueNoted(uint32_t owner, uint32_t node) {
 }
 }  // namespace
 extern "C" void nl_sm3dl_fixes_install(void) {
+    // (a test) PWR_NL_TEST_LUIGI=1: the world map's touch screen has Luigi's button, as once he is rescued (the five reads
+    // of that, 0x326F2C, answer yes; the save is left as it is until the button is used)
+    if (std::getenv("PWR_NL_TEST_LUIGI"))
+        for (const uint32_t back : {0x17C010u, 0x17C258u, 0x17C5D8u, 0x32B2F8u, 0x3693F0u})
+            rt_add_call_hook(back, [](CPU* c) { c->r[0] = 1; });
     // ldr r0, [r0, #0x68]; push {r3-r7, lr}; str r0, [r1, #0x14] (r0 = 0); after the lock's bl: ldr r0, [r4, #0x2c]
     if (rd32(QueueWithTable) != 0xE5900068u || rd32(Queue) != 0xE92D40F8u || rd32(Queue + 0xC) != 0xE5810014u ||
         rd32(QueueLocked) != 0xE594002Cu || rd32(0x1fb114) != 0xE1A00001u) {
