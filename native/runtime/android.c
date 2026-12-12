@@ -218,6 +218,21 @@ void nl_android_pick_gpu_driver(void) {
     (*env)->DeleteLocalRef(env, activity);
 }
 
+void nl_android_pick_files(int what, const char *into) {
+    JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject activity = (jobject)SDL_AndroidGetActivity();
+    if (!env || !activity) return;
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID pick = (*env)->GetMethodID(env, cls, "pickFiles", "(ILjava/lang/String;)V");
+    jstring dir = (*env)->NewStringUTF(env, into);
+    if (pick && dir) (*env)->CallVoidMethod(env, activity, pick, (jint)what, dir);
+    else fprintf(stderr, "android: NlActivity.pickFiles is missing\n");
+    jni_failed(env);
+    if (dir) (*env)->DeleteLocalRef(env, dir);
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+}
+
 void nl_android_open_url(const char *url) {
     JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
     jobject activity = (jobject)SDL_AndroidGetActivity();

@@ -660,6 +660,13 @@ struct State {
     bool gpu_driver_bad = false;          // the note is a failure
     bool installed = false;               // NlActivity finished an install (or the picker was closed): installed_id, _note
     std::string installed_id, installed_note;
+    // the game file or the native code chosen with the system's picker (the file picks section below)
+    int pick = 0;                         // being copied in: 1 the game file, 2 the native code, 0 none
+    float pick_progress = -1.f;
+    std::string pick_note[2];             // what came of the last one, of each
+    bool pick_bad[2] = {};
+    int picked = 0;                       // NlActivity is done with it (1, 2): picked_path, or picked_note why not
+    std::string picked_path, picked_note;
     bool game_ended_opening = false;      // the last start was the game's and ended while opening the graphics (Setup)
     // the user folder's place (the user folder's place section below)
     std::string place_sd;                 // the SD card's folder for the app, empty when there is none
@@ -1137,6 +1144,63 @@ void MovePlace() {
 }
 #endif
 
+#ifdef __ANDROID__
+void SetGame(const std::string& path);
+// ---- file picks ----
+// #20, #4: the game file and the recomp-android folder a PC made, chosen with the system's pickers wherever they are on the
+// phone; NlActivity copies them in (FilePicks.java), as many phones' file managers don't show Android/data, where
+// they had to be put by hand. The game file comes as <name>.part, named once it is known to be the game.
+void PickFiles(int which) {
+    {
+        std::scoped_lock lock{S.lock};
+        if (S.pick || S.picked || S.playing || S.place == Snapshot::Place::Moving) return;
+        S.pick_note[which - 1].clear();
+        S.dirty = true;
+    }
+    const std::string into = Utf8(which == 2 ? S.user / "nl" / CodeFolder : S.user);
+    nl_android_pick_files(which + 1, into.c_str());
+}
+void ApplyPicked() {   // (on the launcher's thread)
+    int which;
+    std::string path, note;
+    {
+        std::scoped_lock lock{S.lock};
+        if (!(which = S.picked)) return;
+        S.picked = S.pick = 0;
+        S.pick_progress = -1.f;
+        path = S.picked_path;
+        note = S.picked_note;
+        S.dirty = true;
+        if (path.empty() && note.empty()) return;   // (closed without a choice)
+    }
+    bool bad = path.empty();
+    if (!bad && which == 1) {
+        const fs::path part = FromUtf8(path), file = part.parent_path() / part.stem();   // (<name>.part)
+        const std::string name = Utf8(file.filename()), problem = CheckGame(path);
+        std::error_code e;
+        if (!problem.empty()) {
+            fs::remove(part, e);
+            note = name + ": " + problem;
+            bad = true;
+        } else {
+            fs::rename(part, file, e);
+            note = e ? "Could not name the copy " + name + ": " + e.message() + "." : name + " is copied into the user folder.";
+            bad = static_cast<bool>(e);
+        }
+        if (!bad) SetGame(Utf8(file));
+        else { std::string game; { std::scoped_lock lock{S.lock}; game = S.game; } CheckGame(game); }   // (its release again)
+    } else if (!bad) {
+        CheckCode();
+        note = "The native code is copied into the user folder.";
+    }
+    std::fprintf(stderr, "launcher: %s chosen: %s\n", which == 1 ? "a game file" : "the native code's folder", HideHome(note).c_str());
+    std::scoped_lock lock{S.lock};
+    S.pick_note[which - 1] = note;
+    S.pick_bad[which - 1] = bad;
+    S.dirty = true;
+}
+#endif
+
 void SetGame(const std::string& path) {
     const std::string p = Trim(path);
     WriteText(S.user / "nl" / "game-path.txt", p + "\n");
@@ -1395,9 +1459,8 @@ void StartBuild(bool android) {
                 S.code = S.code_before;
                 S.code_note.clear();
                 S.android_note = error.empty()
-                    ? "Built in " + took + ": copy the folder user/nl/recomp-android into the Android app's user/nl " +
-                          "folder (over USB: Android/data/io.github.gminustwo.newland/files/user/nl), with your game " +
-                          "file in its user folder."
+                    ? "Built in " + took + ": copy the folder user/nl/recomp-android and your game file to the phone " +
+                          "(over USB, into its Download folder for example), then choose both on the app's Game tab."
                     : "The Android build failed: " + error;
             } else {
                 S.code = error.empty() ? Code::Ready : Code::Failed;
@@ -1421,7 +1484,7 @@ bool CanBrowse() {
 #if defined(_WIN32) || defined(__APPLE__)
     return true;
 #elif defined(__ANDROID__)
-    return false;   // the game file is found in the user folder (FindGame)
+    return true;   // the system's picker (PickFiles); a game file put in the user folder is found there too (FindGame)
 #else
     return std::system("command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1") == 0;
 #endif
@@ -3586,7 +3649,10 @@ void Publish() {
         s.place_note = S.place_note;
         s.place_bad = S.place_bad;
         s.place_progress = S.place_progress;
-        if (S.place == Snapshot::Place::Moving) s.can_play = false;
+        s.pick = S.pick;
+        s.pick_progress = S.pick_progress;
+        for (int i = 0; i < 2; i++) { s.pick_note[i] = S.pick_note[i]; s.pick_bad[i] = S.pick_bad[i]; }
+        if (S.place == Snapshot::Place::Moving || S.pick) s.can_play = false;
 #else
         s.android_build = true;
         s.android_note = S.android_note;
@@ -3763,6 +3829,10 @@ extern "C" void nl_launcher_action(int kind, const char* text) {
     case Kind::LauncherBuild: StartBuild(false); break;
     case Kind::LauncherBuildAndroid: StartBuild(true); break;
     case Kind::LauncherCancel: CancelBuild(); break;
+#ifdef __ANDROID__
+    case Kind::LauncherBrowse: PickFiles(1); break;
+    case Kind::LauncherBrowseCode: PickFiles(2); break;
+#else
     case Kind::LauncherBrowse: {
         std::string current;
         {
@@ -3773,6 +3843,7 @@ extern "C" void nl_launcher_action(int kind, const char* text) {
         if (!chosen.empty()) SetGame(chosen);
         break;
     }
+#endif
     case Kind::LauncherGame: SetGame(text ? text : ""); break;
     case Kind::LauncherFolder: OpenFolder(S.user); break;
     case Kind::LauncherImportSaves: ChooseSaves(); break;
@@ -3890,6 +3961,31 @@ extern "C" JNIEXPORT void JNICALL Java_io_github_gminustwo_newland_NlActivity_gp
     S.installed_id = i;
     S.installed_note = n;
 }
+// NlActivity, on its copying thread (FilePicks.java): how far the copy of what the picker chose is (what: 2 the game file,
+// 3 the native code), then where it is, or why not. The launcher's thread applies it (ApplyPicked).
+extern "C" JNIEXPORT void JNICALL Java_io_github_gminustwo_newland_NlActivity_filesProgress(JNIEnv*, jclass, jint what,
+                                                                                            jlong done, jlong total) {
+    std::scoped_lock lock{S.lock};
+    S.pick = what - 1;
+    S.pick_progress = total > 0 ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : -1.f;
+    S.dirty = true;
+}
+extern "C" JNIEXPORT void JNICALL Java_io_github_gminustwo_newland_NlActivity_filesPicked(JNIEnv* env, jclass, jint what,
+                                                                                          jstring path, jstring note) {
+    const auto text = [env](jstring s) {
+        std::string out;
+        if (const char* c = s ? env->GetStringUTFChars(s, nullptr) : nullptr) {
+            out = c;
+            env->ReleaseStringUTFChars(s, c);
+        }
+        return out;
+    };
+    const std::string p = text(path), n = text(note);
+    std::scoped_lock lock{S.lock};
+    S.picked = what - 1;
+    S.picked_path = p;
+    S.picked_note = n;
+}
 #endif
 
 namespace {
@@ -3959,7 +4055,7 @@ void ReadGame() {
     S.game = game;
     S.game_note = CheckGame(S.game);
 #ifdef __ANDROID__
-    if (S.game.empty()) S.game_note = "Copy your game file (a decrypted .3ds, .cci, .cxi or .zcci) into the user folder below.";
+    if (S.game.empty()) S.game_note = "Choose your game file with Browse...: a decrypted .3ds, .cci, .cxi or .zcci on this phone.";
 #endif
 }
 
@@ -4065,6 +4161,7 @@ int Launcher() {
             CheckCode();
         }
         ApplyInstalled();   // a GPU driver NlActivity unpacked
+        ApplyPicked();      // the game file or the native code it copied in
 #endif
         Publish();
         if (!video_frame()) break;   // the window was closed (or its picture lost for good: video_end_reason, in the log)
