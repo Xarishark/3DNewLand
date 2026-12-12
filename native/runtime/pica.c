@@ -590,7 +590,8 @@ static void overlay_replay(void) {
    backdrop across it left out; the stocked item's ring and what is in it (the middle, within x -0.8..0.6, y -0.5..0.5);
    the rest (the camera's arrows, the corner panel, the backdrop) left out. Placed by the timer (pica_top_hud_timer): as
    tall as it; the ring's top at its top, in the middle; the bottom row as far from the bottom as the timer is from the
-   top, the name and the lives as far in from the sides as the timer. */
+   top, the name and the lives as far in from the sides as the timer. The lives from the medals at y -0.3: three digits
+   push the lives' icon left, its middle from -0.51 to -0.385 (#25), the last medal's is at -0.19. */
 static void hud_run(int classify) {
     static const uint16_t fbr[5] = { 0x116, 0x117, 0x11C, 0x11D, 0x11E };
     uint32_t L11D = regs[0x11D];   /* (its lists' color buffer, for PWR_NL_HUDLOG=2) */
@@ -664,7 +665,7 @@ static int hud_replay(void) {
             const float cx = (b[0] + b[1]) * .5f, cy = (b[2] + b[3]) * .5f;
             const int whole = b[0] <= -.97f && b[1] >= .97f && b[2] <= -.97f && b[3] >= .97f;
             if (whole) g = HUD_NONE;
-            else if (cx > .6f) g = b[3] - b[2] > 1.2f ? HUD_NONE : cy > .4f ? HUD_NAME : cy < -.4f ? HUD_LIVES : HUD_MEDALS;
+            else if (cx > .6f) g = b[3] - b[2] > 1.2f ? HUD_NONE : cy > .4f ? HUD_NAME : cy < -.3f ? HUD_LIVES : HUD_MEDALS;
             else if (b[0] >= -.8f && b[1] <= .6f && b[2] >= -.5f && b[3] <= .5f) g = HUD_RING;
         }
         hud_group[i] = (signed char)g;
