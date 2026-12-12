@@ -2063,7 +2063,11 @@ static void mouse_frame(Rect rt) {
     const double idle = now_s() - mouse.moved;
     const int want_cross = 0 && play && over, want_shown = !((play && nl_input_pad_active() && idle > 2.0) || idle > 10.0);
     if (cross && want_cross != crossed) { SDL_SetCursor(want_cross ? cross : arrow); crossed = want_cross; }
-    if (want_shown != shown) { SDL_ShowCursor(want_shown ? SDL_ENABLE : SDL_DISABLE); shown = want_shown; }
+    if (want_shown != shown) {
+        static int trace = -1; if (trace < 0) trace = getenv("PWR_INPUT_TRACE") != NULL;
+        if (trace) fprintf(stderr, "[input] the pointer %s\n", want_shown ? "shown" : "hidden");
+        SDL_ShowCursor(want_shown ? SDL_ENABLE : SDL_DISABLE); shown = want_shown;
+    }
 #ifndef __ANDROID__
     /* in play with the mouse (no pad in use), the pointer stays in the window (#33: in a window, a shot beside it took
        the focus away); the settings menu, the game's title and file menus, a pad and leaving the window (Alt+Tab: SDL
@@ -2413,6 +2417,9 @@ int video_frame(void) {
         if (e.type == SDL_CONTROLLERBUTTONDOWN && !g_input_none) pad_used(pad_of(e.cbutton.which));   /* the settings name its buttons too */
         if (e.type == SDL_MOUSEMOTION) { e.motion.x = stereo_window_x(e.motion.x, ww); e.motion.y = stereo_window_y(e.motion.y, wh); }   /* stereo: in one eye's window */
         else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x = stereo_window_x(e.button.x, ww); e.button.y = stereo_window_y(e.button.y, wh); }
+        /* the pointer comes back (mouse_frame): noted before the menus take the event (#16: over the launcher and the
+           settings it hid 10 s after the window opened and stayed hidden) */
+        if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL) mouse.moved = now_s();
         if (nl_overlay_event(&e, msx, msy)) continue;
         switch (e.type) {
         case SDL_QUIT: return 0;
@@ -2533,7 +2540,6 @@ int video_frame(void) {
             int mx = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x, my = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
             int inside = rb.on && rb.w >= 1 && rb.h >= 1 && mx >= rb.x && mx < rb.x + rb.w && my >= rb.y && my < rb.y + rb.h;
             mouse.x = (float)mx; mouse.y = (float)my;
-            if (e.type == SDL_MOUSEMOTION) mouse.moved = now_s();
             if (e.type == SDL_MOUSEMOTION && mouse.aim) mouse.cam += (float)e.motion.xrel;   /* the camera (mouse_frame) */
             if (e.type != SDL_MOUSEMOTION) {   /* in play: the left button shoots (not on the bottom screen), the right one aims */
                 int dn = e.type == SDL_MOUSEBUTTONDOWN, play = nl_world_in_play();
