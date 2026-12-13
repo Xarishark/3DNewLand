@@ -9,7 +9,8 @@
             "label": "Your decrypted dump of Super Mario 3D Land, USA release, revision 1 (.3ds, .cci, .cxi or .zcci)",
             "help": "The game plays from this file, so keep it where it is. Other releases (Europe, Japan, the first USA printing) and encrypted dumps are refused.",
             "role": "game",
-            "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "zcci", "zcxi"] }]
+            "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "zcci", "zcxi"] }],
+            "check": { "ids": ["0004000000054000"] }
         }
     ],
     "prepare": {
@@ -22,6 +23,76 @@
         "program": ["3dnewland.exe", "3dnewland.app", "3dnewland-x86_64.AppImage"],
         "args": ["--direct", "--game={input:game}"]
     },
+    "config": [
+        {
+            "id": "main",
+            "format": "ini",
+            "file": [{ "path": "{data}/user/nl/settings.ini" }]
+        }
+    ],
+    "settings": [
+        {
+            "id": "fullscreen", "label": "Fullscreen", "group": "Display",
+            "help": "Fills your screen. F11 also switches in the game.",
+            "choices": [
+                { "label": "Off", "set": { "native/fullscreen": "false" } },
+                { "label": "On", "set": { "native/fullscreen": "true" } }
+            ],
+            "defaults": { "native/fullscreen": "false" }
+        },
+        {
+            "id": "resolution", "label": "Internal resolution", "group": "Display",
+            "help": "How sharp the game draws. The 3DS's top screen is 240 lines; higher needs a stronger graphics card.",
+            "choices": [
+                { "label": "Match window", "set": { "native/resolution": "0" } },
+                { "label": "2x (480p)", "set": { "native/resolution": "2" } },
+                { "label": "3x (720p)", "set": { "native/resolution": "3" } },
+                { "label": "4x (960p)", "set": { "native/resolution": "4" } },
+                { "label": "6x (1440p)", "set": { "native/resolution": "6" } },
+                { "label": "9x (2160p, 4K)", "set": { "native/resolution": "9" } }
+            ],
+            "defaults": { "native/resolution": "4" }
+        },
+        {
+            "id": "upscaling", "label": "Upscaling", "group": "Display",
+            "help": "How the picture is enlarged to your window. FSR 1 is sharper, linear is lighter.",
+            "choices": [
+                { "label": "FSR 1 (sharper)", "set": { "native/filter": "fsr" } },
+                { "label": "Linear (lighter)", "set": { "native/filter": "linear" } }
+            ],
+            "defaults": { "native/filter": "fsr" }
+        },
+        {
+            "id": "frame_rate", "label": "Frame rate", "group": "Display",
+            "help": "The game runs at 30. Above that, frames are made between the game's own for smoother motion, one frame behind.",
+            "choices": [
+                { "label": "30 FPS (original)", "set": { "General/frame_rate": "30" } },
+                { "label": "60 FPS", "set": { "General/frame_rate": "60" } },
+                { "label": "90 FPS", "set": { "General/frame_rate": "90" } },
+                { "label": "120 FPS", "set": { "General/frame_rate": "120" } },
+                { "label": "144 FPS", "set": { "General/frame_rate": "144" } }
+            ],
+            "defaults": { "General/frame_rate": "60" }
+        },
+        {
+            "id": "vsync", "label": "V-Sync", "group": "Display",
+            "help": "No screen tearing. Turn it off only if your screen has its own sync (G-Sync, FreeSync).",
+            "choices": [
+                { "label": "On", "set": { "native/vsync": "true" } },
+                { "label": "Off", "set": { "native/vsync": "false" } }
+            ],
+            "defaults": { "native/vsync": "true" }
+        },
+        {
+            "id": "show_fps", "label": "Show FPS", "group": "Display",
+            "help": "Frames per second in the corner.",
+            "choices": [
+                { "label": "Off", "set": { "General/show_fps": "false" } },
+                { "label": "On", "set": { "General/show_fps": "true" } }
+            ],
+            "defaults": { "General/show_fps": "false" }
+        }
+    ],
     "saves": ["{data}/user/native-save/savedata"],
     "folders": {
         "saves": [{ "path": "{data}/user/native-save/savedata" }],
@@ -54,5 +125,9 @@
             "help": "Back + RB saves one, Back + LB loads it (F5 and F8 on the keyboard).",
             "open": "states"
         }
-    ]
+    ],
+    "system": {
+        "linux": { "glibc": "2.38" },
+        "macos": { "version": "13" }
+    }
 }
