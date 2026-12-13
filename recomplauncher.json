@@ -45,11 +45,16 @@
             "help": "How sharp the game draws. The 3DS's top screen is 240 lines; higher needs a stronger graphics card.",
             "choices": [
                 { "label": "Match window", "set": { "native/resolution": "0" } },
+                { "label": "1x (240p)", "set": { "native/resolution": "1" } },
                 { "label": "2x (480p)", "set": { "native/resolution": "2" } },
                 { "label": "3x (720p)", "set": { "native/resolution": "3" } },
                 { "label": "4x (960p)", "set": { "native/resolution": "4" } },
+                { "label": "5x (1200p)", "set": { "native/resolution": "5" } },
                 { "label": "6x (1440p)", "set": { "native/resolution": "6" } },
-                { "label": "9x (2160p, 4K)", "set": { "native/resolution": "9" } }
+                { "label": "7x (1680p)", "set": { "native/resolution": "7" } },
+                { "label": "8x (1920p)", "set": { "native/resolution": "8" } },
+                { "label": "9x (2160p, 4K)", "set": { "native/resolution": "9" } },
+                { "label": "10x (2400p)", "set": { "native/resolution": "10" } }
             ],
             "defaults": { "native/resolution": "4" }
         },
